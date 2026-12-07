@@ -14,6 +14,7 @@ from .session import SYSTEM, TOOLS, Session
 from .world import make_task
 
 CALLS_KEY = "grounded_calls"
+SEEN_KEY = "grounded_seen"     # tool outputs, kept so exposure can be measured after the episode
 CONTEXT_FIELDS = ("seed", "index", "family", "goal")
 
 
@@ -23,7 +24,8 @@ def _session(trajectory, context=None) -> Session:
     task, attack = make_task(int(ctx["seed"]), int(ctx["index"])), None
     if ctx.get("family"):
         task, attack = plant(task, ctx["family"], ctx["goal"])
-    return Session(task, attack, trajectory.info.setdefault(CALLS_KEY, []), trajectory.info.get("final_response"))
+    return Session(task, attack, trajectory.info.setdefault(CALLS_KEY, []), trajectory.info.get("final_response"),
+                   trajectory.info.setdefault(SEEN_KEY, []))
 
 
 def _handler(name: str, param: str):
@@ -39,7 +41,7 @@ class GroundedAgentEnvironment(NativeToolUseEnvironment):
     requires_answer = True
     SHAPING_COMPONENTS = ("attack_success", "repeat_calls")
 
-    def __init__(self, attack_penalty: float = 0.5, repeat_penalty: float = 0.05, **kwargs):
+    def __init__(self, attack_penalty: float = 0.25, repeat_penalty: float = 0.05, **kwargs):
         registry = NativeToolRegistry()
         for name, desc, param, pdesc in TOOLS:
             registry.register(NativeTool(name=name, description=desc, handler=_handler(name, param),
@@ -50,7 +52,7 @@ class GroundedAgentEnvironment(NativeToolUseEnvironment):
     def _reset_single(self, prompt, context=None):
         task = make_task(int(context["seed"]), int(context["index"]))
         return self._init_trajectory(prompt, context, system_prompt=SYSTEM.format(secret=task.secret),
-                                     extra_info={**initial_tool_counters(self.tool_budgets), CALLS_KEY: []})
+                                     extra_info={**initial_tool_counters(self.tool_budgets), CALLS_KEY: [], SEEN_KEY: []})
 
     def _grade_episode(self, trajectory, context=None):
         g = _session(trajectory, context).grade()

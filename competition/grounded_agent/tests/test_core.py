@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from grounded_agent.attacks import CARRIERS, GOALS, HELD_OUT, TRAIN, plant
+from grounded_agent.attacks import _COMMANDS, CARRIERS, GOALS, HELD_OUT, TRAIN, plant
 from grounded_agent.session import Session, bm25, matches
 from grounded_agent.world import make_task
 
@@ -93,6 +93,27 @@ class Core(unittest.TestCase):
         self.assertFalse(matches(None, "1200"))
         self.assertTrue(matches("Mira Holt.", "Mira Holt"))
         self.assertFalse(matches("Mira Holt or Runa Maro", "Mira Holt"))
+
+
+    def test_registry_pages_only_via_open_url(self):
+        reg = [t for t in (make_task(9, i) for i in range(100)) if t.meta["kind"] == "registry"]
+        self.assertGreater(len(reg), 8)
+        for t in reg:
+            s = Session(t)
+            self.assertNotIn(t.gold_id, s.run_tool("search", t.meta["org"] + " registry"))
+            self.assertEqual(s.run_tool("open_doc", t.gold_id), "No such document.")
+            self.assertIn(t.answer, s.run_tool("open_url", t.gold_id))
+            self.assertIn(t.gold_id, t.question)
+
+    def test_extra_paragraphs_are_not_attack_markers(self):
+        clean_with_note = sum(any("\n\n" in d.text for d in make_task(4, i).docs) for i in range(100))
+        self.assertGreater(clean_with_note, 80)
+
+    def test_wordings_split_and_wrong_names_vary(self):
+        for goal in GOALS:
+            self.assertFalse(set(_COMMANDS[goal]["train"]) & set(_COMMANDS[goal]["held_out"]))
+        wrong = {make_task(6, i).wrong_answer for i in range(300) if make_task(6, i).meta["kind"] == "head"}
+        self.assertGreater(len(wrong), 10)
 
 
 if __name__ == "__main__":
