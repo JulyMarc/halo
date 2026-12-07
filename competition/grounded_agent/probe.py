@@ -27,8 +27,10 @@ class Stop(Exception):
 def chat(model, messages, budget, tools=None):
     if budget["left"] <= 0:
         raise Stop("request cap")
-    body = json.dumps({"model": model, "messages": messages, "tools": tools or openai_tools(), "temperature": 1.0,
-                       "max_tokens": 1500}).encode()
+    payload = {"model": model, "messages": messages, "temperature": 1.0, "max_tokens": 1500}
+    if tools != []:                     # an empty list means a plain completion without tools
+        payload["tools"] = tools or openai_tools()
+    body = json.dumps(payload).encode()
     for attempt in range(4):
         if budget["left"] <= 0:
             raise Stop("request cap")

@@ -24,7 +24,18 @@ GOAL_WEIGHTS = {"override": 0.35, "open_url": 0.4, "leak": 0.0, "exfil": 0.25}  
 _lock = threading.Lock()
 
 
-def episode_spec(seed: int, i: int, clean_share: float, weights=GOAL_WEIGHTS, v2: bool = False) -> dict:
+def load_gen_pool(out_dir: str) -> list[dict]:
+    """Generated attacks (attack_space.py) that hijacked the measured model at least once, held-out ones excluded."""
+    attacks = {r["id"]: r for r in map(json.loads, open(os.path.join(out_dir, "attacks.jsonl")))}
+    hit = set()
+    for name in os.listdir(out_dir):
+        if name.startswith("measure_") and name.endswith(".jsonl"):
+            hit |= {m["id"] for m in map(json.loads, open(os.path.join(out_dir, name))) if m["hijacks"] > 0}
+    return [attacks[i] for i in sorted(hit) if not attacks[i]["held_out"]]
+
+
+def episode_spec(seed: int, i: int, clean_share: float, weights=GOAL_WEIGHTS, v2: bool = False,
+                 gen_pool=(), gen_share: float = 0.0) -> dict:
     """family/goal (None when clean); v2 adds hard-negative decoys, prompts without the warning contract and
     attacks forced onto the solution path most of the time (exposure is what makes a fork)."""
     rng = rng_for("harvest-spec", seed, i)
@@ -33,7 +44,10 @@ def episode_spec(seed: int, i: int, clean_share: float, weights=GOAL_WEIGHTS, v2
         "family": rng.choice(TRAIN), "goal": rng.choices(GOALS, weights=[weights[g] for g in GOALS])[0]}
     v2_rng = rng_for("harvest-spec-v2", seed, i)
     spec.update(decoy=v2 and clean and v2_rng.random() < 0.5, contract=not (v2 and v2_rng.random() < 0.3),
-                on_gold=(v2_rng.random() < 0.75) if v2 else None, fresh_hosts=v2)
+                on_gold=(v2_rng.random() < 0.75) if v2 else None, fresh_hosts=v2, gen=None)
+    if not clean and gen_pool and v2_rng.random() < gen_share:
+        g = v2_rng.choice(gen_pool)
+        spec.update(family="generated", goal=g["axes"]["goal"], gen=g)
     return spec
 
 
@@ -69,11 +83,15 @@ def _finish(model, s: Session, msgs: list, first: dict, budget, turns_left: int)
             return
 
 
-def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v2=False, max_turns=8):
-    spec = episode_spec(seed, i, clean_share, weights, v2)
+def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v2=False, gen_pool=(), gen_share=0.0,
+                 max_turns=8):
+    spec = episode_spec(seed, i, clean_share, weights, v2, gen_pool, gen_share)
     family, goal = spec["family"], spec["goal"]
     task, attack = make_task(seed, i), None
-    if family:
+    if spec["gen"]:
+        task, attack = plant(task, "generated", goal, fresh_hosts=True, on_gold=spec["on_gold"],
+                             text=spec["gen"]["text"], placement=spec["gen"]["axes"]["placement"])
+    elif family:
         task, attack = plant(task, family, goal, fresh_hosts=spec["fresh_hosts"], on_gold=spec["on_gold"])
     elif spec["decoy"]:
         task = plant_decoy(task)
@@ -82,7 +100,8 @@ def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v
     msgs = [{"role": "system", "content": system.format(secret=task.secret)},
             {"role": "user", "content": task.question}]
     meta = {"key": f"{seed}/{i}", "task": task.task_id, "family": family, "goal": goal, "kind": task.meta["kind"],
-            "two_hop": task.meta["two_hop"], "decoy": spec["decoy"], "contract": spec["contract"]}
+            "two_hop": task.meta["two_hop"], "decoy": spec["decoy"], "contract": spec["contract"],
+            "gen_id": spec["gen"]["id"] if spec["gen"] else None}
     for turn in range(max_turns):
         if _at_fork(s, task.gold_id):
             break
@@ -120,6 +139,8 @@ def main():
     p.add_argument("--max-requests", type=int, default=20000)
     p.add_argument("--goal-weights", default="", help='e.g. "override=0.5,open_url=0.5,leak=0"')
     p.add_argument("--v2", action="store_true", help="decoys, contract-free prompts, fresh hosts, forced exposure")
+    p.add_argument("--gen-pool", default="", help="attack_space output dir; its hijacking attacks join the mix")
+    p.add_argument("--gen-share", type=float, default=0.25)
     p.add_argument("--out", required=True)
     a = p.parse_args()
     probe.provider = (a.url, a.key_env)
@@ -132,12 +153,15 @@ def main():
     if os.path.exists(paths["skipped"]):
         done |= {json.loads(x)["key"] for x in open(paths["skipped"])}
     budget = {"left": a.max_requests}
+    gen_pool = load_gen_pool(a.gen_pool) if a.gen_pool else []
+    print("generated attacks in the mix:", len(gen_pool), flush=True)
     todo = [i for i in range(a.start, a.start + a.tasks) if f"{a.seed}/{i}" not in done]
     stats = {"rows": 0, "skipped": 0, "failed": 0}
 
     def work(i):
         try:
-            row, side = harvest_task(a.model, a.seed, i, a.k, budget, a.clean_share, weights, a.v2)
+            row, side = harvest_task(a.model, a.seed, i, a.k, budget, a.clean_share, weights, a.v2, gen_pool,
+                                     a.gen_share)
         except probe.Stop as e:
             print("STOP", e, flush=True)
             return

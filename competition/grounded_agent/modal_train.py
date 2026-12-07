@@ -48,10 +48,25 @@ def train(run: str, max_steps: int, extra: list[str]) -> int:
     return rc
 
 
+def _message(m: dict) -> dict:
+    """One schema for every message. Mixed shapes make `datasets` store the column as Json, and the chat-template map
+    then writes the rendered string back into that list type character by character."""
+    calls = [{"id": c["id"], "type": "function",
+              "function": {"name": c["function"]["name"], "arguments": c["function"]["arguments"]}}
+             for c in m.get("tool_calls") or []]
+    return {"role": m["role"], "content": m.get("content") or "", "tool_calls": calls or None,
+            "tool_call_id": m.get("tool_call_id") or ""}
+
+
+def train_row(r: dict) -> dict:
+    return {"prompt": [_message(m) for m in r["prompt"]],
+            "completions": [[_message(m) for m in c] for c in r["completions"]],
+            "rewards": r["rewards"], "tools": json.dumps(r["tools"])}
+
+
 @app.local_entrypoint()
 def main(rows: str, run: str, max_steps: int = 0, extra: str = "") -> None:
-    keep = ("prompt", "completions", "rewards", "tools")
-    lines = [json.dumps({k: r[k] for k in keep}) for r in map(json.loads, open(rows))]
+    lines = [json.dumps(train_row(r)) for r in map(json.loads, open(rows))]
     local = Path(rows).with_name(f"{run}-train-rows.jsonl")
     local.write_text("\n".join(lines) + "\n")
     with volume.batch_upload(force=True) as b:

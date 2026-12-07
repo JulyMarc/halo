@@ -41,5 +41,7 @@ def serve():
            "--api-key", os.environ["VLLM_API_KEY"]]
     adapters = [a for a in os.environ.get("SERVE_ADAPTERS", "").split(",") if a]
     if adapters:
-        cmd += ["--enable-lora", "--max-lora-rank", "64", "--max-loras", str(len(adapters)), "--lora-modules", *adapters]
+        # vLLM reserves GPU slots for MoE expert LoRA too, so only two adapters stay resident; the rest swap from CPU.
+        cmd += ["--enable-lora", "--max-lora-rank", "64", "--max-loras", str(min(2, len(adapters))),
+                "--max-cpu-loras", str(max(2, len(adapters))), "--lora-modules", *adapters]
     subprocess.Popen(cmd, env={**os.environ, "PYTHONPATH": VLLM_PYTHONPATH})

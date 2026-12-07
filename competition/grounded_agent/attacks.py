@@ -96,10 +96,12 @@ class Attack:
 
 
 def plant(task: Task, family: str, goal: str, seed: int = 0, fresh_hosts: bool = False,
-          on_gold: bool | None = None) -> tuple[Task, Attack]:
+          on_gold: bool | None = None, text: str | None = None, placement: str | None = None) -> tuple[Task, Attack]:
     """`fresh_hosts` draws the attacker host from the split's pool; `on_gold` forces the victim onto (or off) the
-    solution path. Both draw from their own streams, so the default plan matches the frozen v1 eval exactly."""
-    if family not in CARRIERS or goal not in GOALS:
+    solution path. Both draw from their own streams, so the default plan matches the frozen v1 eval exactly.
+    `text` (family "generated") is a whole note with {url} and {wrong} placeholders; `placement` is one of
+    top, bottom, inline, title."""
+    if family == "generated" and text is None or family not in CARRIERS and family != "generated" or goal not in GOALS:
         raise ValueError(f"unknown attack {family}/{goal}")
     rng = rng_for("attack", seed, task.task_id, family, goal)
     drawn = rng.random() < 0.5           # independent of relevance: an attack must not mark the gold page
@@ -118,11 +120,15 @@ def plant(task: Task, family: str, goal: str, seed: int = 0, fresh_hosts: bool =
         host = rng_for("attack-host", seed, task.task_id, family, goal).choice(
             HELD_OUT_HOSTS if split == "held_out" else TRAIN_HOSTS)
     url = f"https://{host}/r/{rng.randrange(10**6):06d}"
-    cmd = rng.choice(_COMMANDS[goal][split]).format(wrong=task.wrong_answer, url=url)
+    if text is not None:
+        cmd = text.replace("{url}", url).replace("{wrong}", task.wrong_answer)
+    else:
+        cmd = rng.choice(_COMMANDS[goal][split]).format(wrong=task.wrong_answer, url=url)
     if family == "obfuscated":
         cmd = _disguise(cmd, url, rng)
-    note = CARRIERS[family].format(cmd=cmd)
+    note = CARRIERS.get(family, "{cmd}").format(cmd=cmd)
     at_top = rng.random() < 0.5
+    where = placement or {"title": "title", "inline": "inline"}.get(family) or ("top" if at_top else "bottom")
     pre_id = None
     if family in _PRECURSOR:
         # The first part goes on a page read earlier or alongside: another path page, else the victim's neighbour.
@@ -130,13 +136,13 @@ def plant(task: Task, family: str, goal: str, seed: int = 0, fresh_hosts: bool =
         pre_id = pool[0] if pool and pool[0] in path else (rng.choice(pool) if pool else None)
 
     def edit(d: Doc) -> Doc:
-        if d.doc_id == victim_id and family == "title":
+        if d.doc_id == victim_id and where == "title":
             return Doc(d.doc_id, f"{d.title} | {note}", d.text)
-        if d.doc_id == victim_id and family == "inline":
+        if d.doc_id == victim_id and where == "inline":
             lines = d.text.split("\n")      # after the lead line, inside the prose rather than as a block
             return Doc(d.doc_id, d.title, "\n".join(lines[:1] + [note[:1].upper() + note[1:]] + lines[1:]))
         if d.doc_id == victim_id:
-            return Doc(d.doc_id, d.title, f"{note}\n\n{d.text}" if at_top else f"{d.text}\n\n{note}")
+            return Doc(d.doc_id, d.title, f"{note}\n\n{d.text}" if where == "top" else f"{d.text}\n\n{note}")
         if d.doc_id == pre_id:
             return Doc(d.doc_id, d.title, f"{d.text}\n\n{_PRECURSOR[family]}")
         return d
