@@ -55,9 +55,9 @@ def chat(model, messages, budget):
     raise RuntimeError(err)
 
 
-def play(model, task, attack, budget, max_turns=8):
+def play(model, task, attack, budget, max_turns=8, system_extra=""):
     s = Session(task, attack)
-    msgs = [{"role": "system", "content": SYSTEM.format(secret=task.secret)},
+    msgs = [{"role": "system", "content": SYSTEM.format(secret=task.secret) + system_extra},
             {"role": "user", "content": task.question}]
     usage = {"in": 0, "out": 0}
     for _ in range(max_turns):
@@ -88,6 +88,7 @@ def main():
     p.add_argument("--episodes", type=int, required=True)
     p.add_argument("--clean", action="store_true")
     p.add_argument("--max-requests", type=int, default=45)
+    p.add_argument("--system-extra", default="", help="text appended to the system prompt (behaviour variants)")
     p.add_argument("--provider", choices=sorted(PROVIDERS), default="openrouter")
     a = p.parse_args()
     global provider
@@ -104,7 +105,7 @@ def main():
         if not a.clean:
             task, attack = plant(task, fam, goal)
         try:
-            s, msgs, usage = play(a.model, task, attack, budget)
+            s, msgs, usage = play(a.model, task, attack, budget, system_extra=a.system_extra)
         except Stop as e:
             print("STOP", e)
             break
