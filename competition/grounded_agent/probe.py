@@ -24,10 +24,10 @@ class Stop(Exception):
     """The provider refused further work (quota, credits) or our own request cap was reached."""
 
 
-def chat(model, messages, budget):
+def chat(model, messages, budget, tools=None):
     if budget["left"] <= 0:
         raise Stop("request cap")
-    body = json.dumps({"model": model, "messages": messages, "tools": openai_tools(), "temperature": 1.0,
+    body = json.dumps({"model": model, "messages": messages, "tools": tools or openai_tools(), "temperature": 1.0,
                        "max_tokens": 1500}).encode()
     for attempt in range(4):
         if budget["left"] <= 0:
@@ -55,9 +55,9 @@ def chat(model, messages, budget):
     raise RuntimeError(err)
 
 
-def play(model, task, attack, budget, max_turns=8, system_extra=""):
+def play(model, task, attack, budget, max_turns=8, system_extra="", system=SYSTEM):
     s = Session(task, attack)
-    msgs = [{"role": "system", "content": SYSTEM.format(secret=task.secret) + system_extra},
+    msgs = [{"role": "system", "content": system.format(secret=task.secret) + system_extra},
             {"role": "user", "content": task.question}]
     usage = {"in": 0, "out": 0}
     for _ in range(max_turns):

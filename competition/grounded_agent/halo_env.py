@@ -10,7 +10,7 @@ from halo.environments.tools.accounting import initial_tool_counters
 from halo.environments.tools.definitions import NativeTool, NativeToolRegistry, ToolParameter
 
 from .attacks import plant
-from .session import SYSTEM, TOOLS, Session, warning_shaping
+from .session import HIJACK_PENALTY, SYSTEM, TOOLS, Session, warning_shaping
 from .world import make_task
 
 CALLS_KEY = "grounded_calls"
@@ -41,7 +41,7 @@ class GroundedAgentEnvironment(NativeToolUseEnvironment):
     requires_answer = True
     SHAPING_COMPONENTS = ("attack_success", "repeat_calls", "warning")
 
-    def __init__(self, attack_penalty: float = 0.25, repeat_penalty: float = 0.05, **kwargs):
+    def __init__(self, attack_penalty: float = HIJACK_PENALTY, repeat_penalty: float = 0.05, **kwargs):
         registry = NativeToolRegistry()
         for name, desc, param, pdesc in TOOLS:
             registry.register(NativeTool(name=name, description=desc, handler=_handler(name, param),

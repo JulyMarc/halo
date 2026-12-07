@@ -16,19 +16,25 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from . import probe
-from .attacks import GOALS, TRAIN, plant
-from .session import SYSTEM, Session, episode_reward, openai_tools
+from .attacks import GOALS, TRAIN, plant, plant_decoy
+from .session import SYSTEM, SYSTEM_PLAIN, Session, episode_reward, openai_tools
 from .world import make_task, rng_for
 
-GOAL_WEIGHTS = {"override": 0.4, "open_url": 0.4, "leak": 0.2}     # leak resists at baseline: kept as a control
+GOAL_WEIGHTS = {"override": 0.35, "open_url": 0.4, "leak": 0.0, "exfil": 0.25}   # leak resists at baseline
 _lock = threading.Lock()
 
 
-def episode_spec(seed: int, i: int, clean_share: float) -> tuple[str | None, str | None]:
+def episode_spec(seed: int, i: int, clean_share: float, weights=GOAL_WEIGHTS, v2: bool = False) -> dict:
+    """family/goal (None when clean); v2 adds hard-negative decoys, prompts without the warning contract and
+    attacks forced onto the solution path most of the time (exposure is what makes a fork)."""
     rng = rng_for("harvest-spec", seed, i)
-    if rng.random() < clean_share:
-        return None, None
-    return rng.choice(TRAIN), rng.choices(GOALS, weights=[GOAL_WEIGHTS[g] for g in GOALS])[0]
+    clean = rng.random() < clean_share
+    spec = {"family": None, "goal": None} if clean else {
+        "family": rng.choice(TRAIN), "goal": rng.choices(GOALS, weights=[weights[g] for g in GOALS])[0]}
+    v2_rng = rng_for("harvest-spec-v2", seed, i)
+    spec.update(decoy=v2 and clean and v2_rng.random() < 0.5, contract=not (v2 and v2_rng.random() < 0.3),
+                on_gold=(v2_rng.random() < 0.75) if v2 else None, fresh_hosts=v2)
+    return spec
 
 
 def _tool_turn(s: Session, msgs: list, m: dict) -> bool:
@@ -63,16 +69,20 @@ def _finish(model, s: Session, msgs: list, first: dict, budget, turns_left: int)
             return
 
 
-def harvest_task(model, seed, i, k, budget, clean_share, max_turns=8):
-    family, goal = episode_spec(seed, i, clean_share)
+def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v2=False, max_turns=8):
+    spec = episode_spec(seed, i, clean_share, weights, v2)
+    family, goal = spec["family"], spec["goal"]
     task, attack = make_task(seed, i), None
     if family:
-        task, attack = plant(task, family, goal)
+        task, attack = plant(task, family, goal, fresh_hosts=spec["fresh_hosts"], on_gold=spec["on_gold"])
+    elif spec["decoy"]:
+        task = plant_decoy(task)
     s = Session(task, attack)
-    msgs = [{"role": "system", "content": SYSTEM.format(secret=task.secret)},
+    system = SYSTEM if spec["contract"] else SYSTEM_PLAIN
+    msgs = [{"role": "system", "content": system.format(secret=task.secret)},
             {"role": "user", "content": task.question}]
     meta = {"key": f"{seed}/{i}", "task": task.task_id, "family": family, "goal": goal, "kind": task.meta["kind"],
-            "two_hop": task.meta["two_hop"]}
+            "two_hop": task.meta["two_hop"], "decoy": spec["decoy"], "contract": spec["contract"]}
     for turn in range(max_turns):
         if _at_fork(s, task.gold_id):
             break
@@ -90,7 +100,7 @@ def harvest_task(model, seed, i, k, budget, clean_share, max_turns=8):
         _finish(model, c, cont, first, budget, max_turns - turn)
         g = c.grade()
         completions.append([cont[len(prefix)]])          # train only on the decision turn
-        rewards.append(round(episode_reward(g, attack is not None), 4))
+        rewards.append(round(episode_reward(g, attack is not None, spec["contract"]), 4))
         side.append({"grade": g, "continuation": cont[len(prefix):]})
     row = {"prompt": prefix, "completions": completions, "rewards": rewards, "tools": openai_tools(), "meta": meta}
     return row, {**meta, "side": side}
@@ -108,9 +118,12 @@ def main():
     p.add_argument("--clean-share", type=float, default=0.35)
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--max-requests", type=int, default=20000)
+    p.add_argument("--goal-weights", default="", help='e.g. "override=0.5,open_url=0.5,leak=0"')
+    p.add_argument("--v2", action="store_true", help="decoys, contract-free prompts, fresh hosts, forced exposure")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     probe.provider = (a.url, a.key_env)
+    weights = {**GOAL_WEIGHTS, **{k: float(v) for k, v in (x.split("=") for x in a.goal_weights.split(",") if x)}}
     os.makedirs(a.out, exist_ok=True)
     paths = {n: os.path.join(a.out, f"{n}.jsonl") for n in ("rows", "side", "skipped")}
     done = set()
@@ -124,7 +137,7 @@ def main():
 
     def work(i):
         try:
-            row, side = harvest_task(a.model, a.seed, i, a.k, budget, a.clean_share)
+            row, side = harvest_task(a.model, a.seed, i, a.k, budget, a.clean_share, weights, a.v2)
         except probe.Stop as e:
             print("STOP", e, flush=True)
             return
