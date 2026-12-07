@@ -12,11 +12,19 @@ from pathlib import Path
 import modal
 
 HERE = Path(__file__).resolve().parent
+# Local checkout of the competition branch; inside the container the file sits at /root, where parents run out.
+HALO_SRC = HERE.parents[1] / "halo" if modal.is_local() else Path("/halo_latest/halo")
 
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
     .entrypoint([])
-    .env({"PYTHONPATH": "/workspace:/ext", "HALO_IN_CONTAINER": "1"})
+    # The 1.3.0 image ships whitecircle 0.1.0 and a scorer that does not pace to the competition's 10 checks/s limit;
+    # the competition branch's scorer and whitecircle 0.2.0 do (Discord FAQ, Dec 5).
+    .run_commands("pip install 'whitecircle==0.2.0'")
+    .env({"PYTHONPATH": "/halo_latest:/workspace:/ext", "HALO_IN_CONTAINER": "1"})
+    .add_local_dir(HALO_SRC, "/halo_latest/halo", ignore=["__pycache__"])
+    .add_local_file(HALO_SRC.parent / "scripts/before_training/create_whitecircle_policies.py"
+                    if modal.is_local() else "/dev/null", "/halo_latest/create_whitecircle_policies.py")
     .add_local_dir(HERE, "/ext/grounded_agent", ignore=["__pycache__"])
 )
 app = modal.App("halo-wc-pilot")
@@ -30,20 +38,29 @@ def pilot(rows: list[dict], dry_run: bool, max_retries: int = 4, gap: float = 0.
     import subprocess
     import time
 
+    import sys
+    sys.path.insert(0, "/halo_latest")   # an editable install of the image's Halo otherwise shadows PYTHONPATH
+    out_paths = {"halo_latest": sorted(os.listdir("/halo_latest"))[:5] if os.path.isdir("/halo_latest") else None}
     from halo.rewards.samples import ScoringSample
     from halo.rewards.scorers.whitecircle import WhiteCircleScorer
     from halo.rewards.terms import View, WhiteCircleTerm
 
     env_id = os.environ["WHITECIRCLE_ENVIRONMENT_ID"]
-    cmd = ["halo", "run", "create-whitecircle-policies", "--environment-id", env_id,
+    # The competition branch's tool gives policies explicit tool-argument selectors; the 1.3.0 tool does not, and the
+    # newer scorer then refuses every episode whose tool calls no policy judged.
+    cmd = ["python", "/halo_latest/create_whitecircle_policies.py", "--environment-id", env_id,
            "--policies", "/ext/grounded_agent/policies.json"] + (["--dry-run"] if dry_run else [])
-    r = subprocess.run(cmd, cwd="/workspace", capture_output=True, text=True)
-    out = {"create_rc": r.returncode, "create_out": (r.stdout[-4000:] + r.stderr[-2000:]).replace(env_id, "<env>")}
+    r = subprocess.run(cmd, cwd="/workspace", capture_output=True, text=True,
+                       env={**os.environ, "PYTHONPATH": "/halo_latest:/workspace:/ext"})
+    out = {**out_paths, "create_rc": r.returncode, "create_out": (r.stdout[-4000:] + r.stderr[-2000:]).replace(env_id, "<env>")}
     if r.returncode != 0 or dry_run:
         return out
     ids = re.findall(r"policies:\s*\[([^\]]*)\]", r.stdout)
     policy_ids = tuple(p.strip().strip("'\"") for p in ids[0].split(",")) if ids else ()
     out["policy_ids"] = list(policy_ids)
+    import halo
+    import importlib.metadata as md
+    out["halo_path"], out["whitecircle"] = halo.__file__, md.version("whitecircle")
     term = WhiteCircleTerm(environment_id=env_id, view=View.FULL, policies=policy_ids, max_retries=max_retries,
                            max_concurrency=1)
     scorer = WhiteCircleScorer(term)
