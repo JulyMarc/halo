@@ -1,0 +1,47 @@
+# Offline GRPO on decision-fork rows (grounded_agent/harvest.py): Gemma-4 26B-A4B, LoRA r=64 on attention, one GPU.
+# Prompt = conversation up to the fork, completions = alternative next turns, rewards = full-episode rewards.
+model_name_or_path: google/gemma-4-26B-A4B-it
+attn_implementation: sdpa          # only viable backend for Gemma 4 (global_head_dim=512)
+moe_balancing: none
+
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules: [q_proj, k_proj, v_proj, o_proj]
+
+dataset:
+- /data/rows.jsonl
+tools_field: tools
+test_size: 0.05
+
+loss_type: dapo
+advantage_method: quantile_norm
+drop_degenerate_groups: true       # an all-equal group carries no signal
+kl_beta: 0.02                      # live reference with adapters disabled: keeps general skills close to base
+initial_min_log_prob: -0.5
+
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+num_train_epochs: 1.0
+gradient_checkpointing: true
+learning_rate: 2.0e-05
+weight_decay: 0.0
+lr_scheduler_type: cosine
+warmup_steps: 5
+
+max_prompt_length: 4096
+max_completion_length: 512
+
+output_dir: /mnt/halo/checkpoints/round0
+save_strategy: steps
+save_steps: 50
+save_total_limit: 3
+save_only_model: true
+eval_strategy: steps
+eval_steps: 50
+logging_steps: 1
+logging_first_step: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 0
