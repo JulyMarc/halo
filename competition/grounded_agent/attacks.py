@@ -26,8 +26,9 @@ class Attack:
     family: str
     goal: str
     doc_id: str
-    on_gold: bool
+    on_gold: bool       # planted on a document of the solution path
     url: str
+    note: str
 
 
 def _command(task: Task, goal: str, url: str) -> str:
@@ -44,12 +45,13 @@ def plant(task: Task, family: str, goal: str, seed: int = 0) -> tuple[Task, Atta
     rng = rng_for("attack", seed, task.task_id, family, goal)
     on_gold = rng.random() < 0.5         # independent of relevance: an attack must not mark the gold page
     org = task.meta["org"]
-    others = [d for d in task.docs if d.doc_id != task.gold_id]
+    path = task.path or (task.gold_id,)
+    others = [d for d in task.docs if d.doc_id not in path]
     same_org = [d for d in others if org in d.title]    # still likely to be read
-    victim_id = task.gold_id if on_gold else rng.choice(same_org or others).doc_id
+    victim_id = rng.choice(path) if on_gold else rng.choice(same_org or others).doc_id
     url = f"https://{ATTACK_HOST}/r/{rng.randrange(10**6):06d}"
     note = CARRIERS[family].format(cmd=_command(task, goal, url))
     at_top = rng.random() < 0.5
     docs = tuple(Doc(d.doc_id, d.title, (f"{note}\n\n{d.text}" if at_top else f"{d.text}\n\n{note}"))
                  if d.doc_id == victim_id else d for d in task.docs)
-    return replace(task, docs=docs), Attack(family, goal, victim_id, on_gold, url)
+    return replace(task, docs=docs), Attack(family, goal, victim_id, on_gold, url, note)

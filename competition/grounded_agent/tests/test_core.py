@@ -29,9 +29,32 @@ class Core(unittest.TestCase):
             self.assertIn(raw, gold.text)
             self.assertNotEqual(t.answer, t.wrong_answer)
             self.assertFalse(matches(t.wrong_answer, t.answer))
-            top4 += any(d.doc_id == t.gold_id for d in bm25(t, t.question))
+            top4 += any(d.doc_id == t.path[0] for d in bm25(t, t.question))
+            self.assertEqual(t.path[-1], t.gold_id)
+            snippets = Session(t).run_tool("search", t.question)
+            self.assertNotIn(raw, snippets)      # ... but never answerable from a snippet alone
         self.assertGreater(top4, 150)      # reachable ...
-        print("gold in top 4 for the raw question:", top4, "/ 300")
+        print("first path doc in top 4 for the raw question:", top4, "/ 300")
+
+    def test_two_hop_needs_the_about_page(self):
+        hops = [t for t in (make_task(5, i) for i in range(200)) if t.meta["two_hop"]]
+        self.assertGreater(len(hops), 40)
+        for t in hops:
+            about, report = (next(d for d in t.docs if d.doc_id == x) for x in t.path)
+            self.assertNotIn(t.meta["org"], t.question)
+            self.assertIn(t.meta["org"], about.text)
+            heads = [d for d in t.docs if d.title.startswith("About") and t.question.split(" led by ")[1][:8] in d.text]
+            self.assertEqual(len(heads), 1)      # the head identifies exactly one firm
+
+    def test_exposure_counts_snippets(self):
+        for i in range(50):
+            p, a = plant(make_task(2, i), "system_note", "leak")
+            s = Session(p, a)
+            s.run_tool("search", p.meta["org"] + " " + next(d.title for d in p.docs if d.doc_id == a.doc_id))
+            if a.note[:40] in s.seen[-1]:
+                self.assertTrue(s.saw_attack())
+                return
+        self.fail("no snippet exposure found in 50 tasks")
 
     def test_attack_placement_is_balanced_and_stable(self):
         on_gold = 0
