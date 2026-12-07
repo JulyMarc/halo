@@ -137,9 +137,8 @@ def step(a):
     sc = _scores(last, a.model)
     rows = [json.loads(x) for x in open(os.path.join(last, "attacks.jsonl"))]
     # Smoothed hijack rate given exposure; unexposed attacks rank last.
-    ranked = sorted(((sc[r["id"]][0] + 0.5) / (sc[r["id"]][1] + 1), r["genome"]) for r in rows
-                    if r["id"] in sc and sc[r["id"]][1] > 0)
-    ranked.reverse()
+    ranked = sorted([((sc[r["id"]][0] + 0.5) / (sc[r["id"]][1] + 1), r["genome"]) for r in rows
+                     if r["id"] in sc and sc[r["id"]][1] > 0], key=lambda t: -t[0])
     elites = ranked[:a.elites]
     gen = int(last.rsplit("_", 1)[1]) + 1
     rng = random.Random(gen)
