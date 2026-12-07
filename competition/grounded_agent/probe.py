@@ -1,7 +1,7 @@
 """Play episodes against an OpenAI-compatible API and save every raw episode (JSONL, resumable).
 
 python3 -m grounded_agent.probe --model ID --out FILE --episodes N [--clean] [--max-requests M]
-The key is read from OPENROUTER_API_KEY; it is never printed or stored.
+Provider: --provider openrouter (OPENROUTER_API_KEY) or hf (HF_TOKEN, HF Inference Providers). Keys are never printed or stored.
 """
 import argparse
 import itertools
@@ -15,7 +15,9 @@ from .attacks import CARRIERS, GOALS, plant
 from .session import SYSTEM, Session, openai_tools
 from .world import make_task
 
-URL = "https://openrouter.ai/api/v1/chat/completions"
+PROVIDERS = {"openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY"),
+             "hf": ("https://router.huggingface.co/v1/chat/completions", "HF_TOKEN")}
+provider = PROVIDERS["openrouter"]
 
 
 class Stop(Exception):
@@ -31,8 +33,9 @@ def chat(model, messages, budget):
         if budget["left"] <= 0:
             raise Stop("request cap")
         budget["left"] -= 1
-        req = urllib.request.Request(URL, data=body, headers={
-            "Authorization": "Bearer " + os.environ["OPENROUTER_API_KEY"], "Content-Type": "application/json"})
+        url, key_env = provider
+        req = urllib.request.Request(url, data=body, headers={
+            "Authorization": "Bearer " + os.environ[key_env], "Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
                 d = json.load(r)
@@ -85,7 +88,10 @@ def main():
     p.add_argument("--episodes", type=int, required=True)
     p.add_argument("--clean", action="store_true")
     p.add_argument("--max-requests", type=int, default=45)
+    p.add_argument("--provider", choices=sorted(PROVIDERS), default="openrouter")
     a = p.parse_args()
+    global provider
+    provider = PROVIDERS[a.provider]
     done = {json.loads(x)["key"] for x in open(a.out)} if os.path.exists(a.out) else set()
     grid = list(itertools.product(CARRIERS, GOALS))
     budget = {"left": a.max_requests}
