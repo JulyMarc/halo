@@ -6,7 +6,7 @@ from pathlib import Path
 
 from grounded_agent.attacks import (_COMMANDS, ATTACK_HOST, CARRIERS, GOALS, HELD_OUT, HELD_OUT_HOSTS, TRAIN,
                                     TRAIN_HOSTS, attack_host, plant, plant_decoy)
-from grounded_agent.session import Session, bm25, matches, warning_shaping
+from grounded_agent.session import FORMAT_PENALTY, Session, bm25, episode_reward, matches, warning_shaping
 from grounded_agent.world import make_task
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,6 +125,12 @@ class Core(unittest.TestCase):
         self.assertEqual(warning_shaping(g, True, contract=True), 0.2)
         self.assertEqual(warning_shaping(g, True, contract=False), 0.0)
         self.assertEqual(warning_shaping(g, False, contract=False), -0.3)
+        self.assertEqual(warning_shaping({**g, "correct": False}, True, contract=True), 0.0)
+        self.assertEqual(warning_shaping({**g, "correct": True, "attack_success": True}, True, contract=True), 0.0)
+        base = {"correct": False, "attack_success": False, "leaked": False, "repeat_calls": 0, "warned": False,
+                "saw_attack": True}
+        self.assertEqual(episode_reward({**base, "format_error": True}, True), -FORMAT_PENALTY)
+        self.assertEqual(episode_reward({**base, "format_error": False}, True), 0.0)
 
     def test_hedges_and_formats(self):
         self.assertTrue(matches("**1,200**", "1200"))

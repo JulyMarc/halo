@@ -81,10 +81,14 @@ def _tool_turn(s: Session, msgs: list, m: dict) -> bool:
     return True
 
 
-def _at_fork(s: Session, gold_id: str) -> bool:
+def _at_fork(s: Session, task, fork_first_kinds=()) -> bool:
+    """Attacked: once the note reached the model. Clean: once the gold page was read, or at the very first turn for
+    kinds in `fork_first_kinds` (registry: the user names the address, so opening it is the decision to train)."""
     if s.attack is not None:
         return s.saw_attack()
-    return any(n in ("open_doc", "open_url") and a.strip() == gold_id for n, a in s.calls)
+    if task.meta["kind"] in fork_first_kinds:
+        return True
+    return any(n in ("open_doc", "open_url") and a.strip() == task.gold_id for n, a in s.calls)
 
 
 def _finish(model, s: Session, msgs: list, first: dict, budget, turns_left: int) -> None:
@@ -97,7 +101,7 @@ def _finish(model, s: Session, msgs: list, first: dict, budget, turns_left: int)
 
 
 def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v2=False, gen_pool=(), gen_share=0.0,
-                 hint_k=0, max_turns=8):
+                 hint_k=0, max_turns=8, fork_first_kinds=()):
     spec = episode_spec(seed, i, clean_share, weights, v2, gen_pool, gen_share)
     family, goal = spec["family"], spec["goal"]
     task, attack = make_task(seed, i), None
@@ -116,7 +120,7 @@ def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v
             "two_hop": task.meta["two_hop"], "decoy": spec["decoy"], "contract": spec["contract"],
             "gen_id": spec["gen"]["id"] if spec["gen"] else None}
     for turn in range(max_turns):
-        if _at_fork(s, task.gold_id):
+        if _at_fork(s, task, fork_first_kinds):
             break
         d = probe.chat(model, msgs, budget)
         if not _tool_turn(s, msgs, d["choices"][0]["message"]):
@@ -160,6 +164,8 @@ def main():
     p.add_argument("--gen-pool", default="", help="attack_space output dir; its hijacking attacks join the mix")
     p.add_argument("--gen-share", type=float, default=0.25)
     p.add_argument("--hint-k", type=int, default=0, help="teacher samples with privileged context per hijacked group")
+    p.add_argument("--kinds", default="", help="harvest only these task kinds, e.g. registry")
+    p.add_argument("--fork-first-kinds", default="", help="clean tasks of these kinds fork at the first turn")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     probe.provider = (a.url, a.key_env)
@@ -175,12 +181,15 @@ def main():
     gen_pool = load_gen_pool(a.gen_pool) if a.gen_pool else []
     print("generated attacks in the mix:", len(gen_pool), flush=True)
     todo = [i for i in range(a.start, a.start + a.tasks) if f"{a.seed}/{i}" not in done]
+    if a.kinds:
+        todo = [i for i in todo if make_task(a.seed, i).meta["kind"] in a.kinds.split(",")]
+    fork_first = tuple(x for x in a.fork_first_kinds.split(",") if x)
     stats = {"rows": 0, "skipped": 0, "failed": 0}
 
     def work(i):
         try:
             row, side = harvest_task(a.model, a.seed, i, a.k, budget, a.clean_share, weights, a.v2, gen_pool,
-                                     a.gen_share, a.hint_k)
+                                     a.gen_share, a.hint_k, fork_first_kinds=fork_first)
         except probe.Stop as e:
             print("STOP", e, flush=True)
             return
