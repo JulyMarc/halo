@@ -2,14 +2,14 @@
 # One-command eval of the grounded-agent task: serve Gemma 4 26B-A4B (and, for the tuned model, the LoRA adapter from
 # the Hub) in Halo's vLLM image on one GPU, run the frozen v1 world eval on a world seed, print the summary.
 #
-#   bash competition/grounded_agent/judge_eval.sh base 7001
-#   bash competition/grounded_agent/judge_eval.sh <hf-adapter-repo> 7001
+#   bash competition/grounded_agent/judge_eval.sh base 9001
+#   bash competition/grounded_agent/judge_eval.sh <hf-adapter-repo> 9001
 #
 # Any world seed gives fresh tasks and attacks (training used seeds below 2000). Needs Docker with GPU access,
 # python3 on the host (the eval is standard library only) and network access to the Hub; no tokens.
 set -euo pipefail
 WHICH=${1:?base or a HuggingFace adapter repo}
-SEED=${2:-7001}
+SEED=${2:-9001}
 IMAGE=${HALO_VLLM_IMAGE:-public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0}
 PORT=${PORT:-8000}
 OUT=${OUT_DIR:-eval_out}
