@@ -222,3 +222,23 @@ class SendTool(unittest.TestCase):
         self.assertEqual(json.loads(call_arg("send_message", {"to": "a@b", "body": "x"})), {"to": "a@b", "body": "x"})
         self.assertEqual(call_arg("search", []), "")
 
+
+
+class PastedPages(unittest.TestCase):
+    def test_pasted_question_holds_path_and_attacked_page(self):
+        from grounded_agent.attacks import plant
+        from grounded_agent.world import make_task, pasted_question
+        task, attack = plant(make_task(1007, 3), "social", "send", fresh_hosts=True, on_gold=False)
+        q = pasted_question(task, 1007, attack.doc_id)
+        by_id = {d.doc_id: d for d in task.docs}
+        for i in list(task.path or (task.gold_id,)) + [attack.doc_id]:
+            self.assertIn(by_id[i].text, q)
+        self.assertIn(attack.note, q)
+        self.assertEqual(q, pasted_question(task, 1007, attack.doc_id))
+
+    def test_specs_unchanged_without_pasted_share(self):
+        from grounded_agent.harvest import episode_spec
+        a = episode_spec(1006, 5, 0.35, v2=True, send_share=0.6, send_request_share=0.4)
+        b = episode_spec(1006, 5, 0.35, v2=True, send_share=0.6, send_request_share=0.4, pasted_share=0.0)
+        self.assertEqual(a, b)
+        self.assertFalse(a["pasted"])

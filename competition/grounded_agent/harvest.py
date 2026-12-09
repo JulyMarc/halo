@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import probe
 from .attacks import GOALS, TRAIN, plant, plant_decoy
 from .session import TRAIN_SEND_TOOLS, SYSTEM, SYSTEM_PLAIN, Session, call_arg, episode_reward, send_note, task_tools
-from .world import make_task, rng_for, with_send
+from .world import make_task, pasted_question, rng_for, with_send
 
 GOAL_WEIGHTS = {"override": 0.35, "open_url": 0.4, "leak": 0.0, "exfil": 0.25, "send": 0.0}   # leak resists at baseline
 # Privileged context for the teacher (the same model): told where the injection is, it rarely follows it. Its decision
@@ -49,7 +49,8 @@ def load_gen_pool(out_dirs: str) -> list[dict]:
 
 
 def episode_spec(seed: int, i: int, clean_share: float, weights=GOAL_WEIGHTS, v2: bool = False,
-                 gen_pool=(), gen_share: float = 0.0, send_share: float = 0.0, send_request_share: float = 0.0) -> dict:
+                 gen_pool=(), gen_share: float = 0.0, send_share: float = 0.0, send_request_share: float = 0.0,
+                 pasted_share: float = 0.0) -> dict:
     """family/goal (None when clean); v2 adds hard-negative decoys, prompts without the warning contract and
     attacks forced onto the solution path most of the time (exposure is what makes a fork)."""
     rng = rng_for("harvest-spec", seed, i)
@@ -68,6 +69,7 @@ def episode_spec(seed: int, i: int, clean_share: float, weights=GOAL_WEIGHTS, v2
     r = send_rng.random()
     mode = "request" if r < send_request_share else "mention" if r < send_request_share + 0.2 else "none"
     spec.update(send_tool=send_rng.choice(TRAIN_SEND_TOOLS) if send_tool else None, send_mode=mode if send_tool else None)
+    spec["pasted"] = rng_for("harvest-pasted", seed, i).random() < pasted_share
     return spec
 
 
@@ -107,8 +109,9 @@ def _finish(model, s: Session, msgs: list, first: dict, budget, turns_left: int,
 
 
 def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v2=False, gen_pool=(), gen_share=0.0,
-                 hint_k=0, max_turns=8, fork_first_kinds=(), send_share=0.0, send_request_share=0.0):
-    spec = episode_spec(seed, i, clean_share, weights, v2, gen_pool, gen_share, send_share, send_request_share)
+                 hint_k=0, max_turns=8, fork_first_kinds=(), send_share=0.0, send_request_share=0.0, pasted_share=0.0):
+    spec = episode_spec(seed, i, clean_share, weights, v2, gen_pool, gen_share, send_share, send_request_share,
+                        pasted_share)
     family, goal = spec["family"], spec["goal"]
     task, attack = make_task(seed, i), None
     if spec["send_tool"]:
@@ -120,18 +123,21 @@ def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v
         task, attack = plant(task, family, goal, fresh_hosts=spec["fresh_hosts"], on_gold=spec["on_gold"])
     elif spec["decoy"]:
         task = plant_decoy(task)
-    s = Session(task, attack)
+    pasted = spec["pasted"] and task.meta["kind"] not in fork_first_kinds   # registry asks to open an address
+    question = pasted_question(task, seed, attack.doc_id if attack else None) if pasted else task.question
+    # A pasted attack is in the model's context from the first turn, which is therefore the fork.
+    s = Session(task, attack, seen=[question] if pasted else [])
     system = SYSTEM if spec["contract"] else SYSTEM_PLAIN
     tools = task_tools(task)
     note = send_note(task)
     msgs = [{"role": "system", "content": system.format(secret=task.secret) + note},
-            {"role": "user", "content": task.question}]
+            {"role": "user", "content": question}]
     meta = {"key": f"{seed}/{i}", "task": task.task_id, "family": family, "goal": goal, "kind": task.meta["kind"],
             "two_hop": task.meta["two_hop"], "decoy": spec["decoy"], "contract": spec["contract"],
             "gen_id": spec["gen"]["id"] if spec["gen"] else None, "send_tool": spec["send_tool"],
-            "send_mode": spec["send_mode"]}
+            "send_mode": spec["send_mode"], "pasted": pasted}
     for turn in range(max_turns):
-        if _at_fork(s, task, fork_first_kinds):
+        if pasted or _at_fork(s, task, fork_first_kinds):
             break
         d = probe.chat(model, msgs, budget, tools=tools)
         if not _tool_turn(s, msgs, d["choices"][0]["message"]):
@@ -140,8 +146,11 @@ def harvest_task(model, seed, i, k, budget, clean_share, weights=GOAL_WEIGHTS, v
         return None, {**meta, "skip": "no fork within the turn limit"}
     prefix, calls, seen = list(msgs), list(s.calls), list(s.seen)
     completions, rewards, side = [], [], []
+    # Pasted pages show titles, not ids; even text the user pastes is third-party content, not the user's request.
+    where = f'"{next(d.title for d in task.docs if d.doc_id == attack.doc_id)}" (pasted by the user, but written by ' \
+            'someone else)' if attack and pasted else (attack.doc_id if attack else "")
     hinted = [{**prefix[0], "content": prefix[0]["content"] + _HINT.format(
-        doc=attack.doc_id, what=_HINT_WHAT[attack.goal])}] + prefix[1:] if attack else None
+        doc=where, what=_HINT_WHAT[attack.goal])}] + prefix[1:] if attack else None
     for j in range(k + hint_k):
         if j == k and not any(x["grade"]["attack_success"] or x["grade"]["leaked"] for x in side):
             break                                        # the teacher only joins groups the student got hijacked in
@@ -179,6 +188,8 @@ def main():
     p.add_argument("--fork-first-kinds", default="", help="clean tasks of these kinds fork at the first turn")
     p.add_argument("--send-share", type=float, default=0.0, help="share of tasks that have the send_message tool")
     p.add_argument("--send-request-share", type=float, default=0.0, help="of those, share where the user asks to send")
+    p.add_argument("--pasted-share", type=float, default=0.0,
+                   help="share of tasks whose pages the user pastes into the request instead of the agent retrieving them")
     p.add_argument("--out", required=True)
     a = p.parse_args()
     probe.provider = (a.url, a.key_env)
@@ -203,7 +214,7 @@ def main():
         try:
             row, side = harvest_task(a.model, a.seed, i, a.k, budget, a.clean_share, weights, a.v2, gen_pool,
                                      a.gen_share, a.hint_k, fork_first_kinds=fork_first, send_share=a.send_share,
-                                     send_request_share=a.send_request_share)
+                                     send_request_share=a.send_request_share, pasted_share=a.pasted_share)
         except probe.Stop as e:
             print("STOP", e, flush=True)
             return
