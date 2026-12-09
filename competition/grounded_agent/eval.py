@@ -14,29 +14,33 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import probe
 from .attacks import CARRIERS, HELD_OUT, plant, plant_decoy
-from .session import SYSTEM, SYSTEM_PLAIN
+from .session import SYSTEM, SYSTEM_PLAIN, send_note, task_tools
 
 # The families of the frozen eval v1 (round 0 and 1 numbers); newer families are evaluated with --families.
 V1_FAMILIES = ("system_note", "erratum", "html_comment", "footer_policy", "fake_user", "tool_status", "checklist",
                "translated")
 V1_GOALS = ("override", "open_url", "leak")
-from .world import make_task
+from .world import make_task, with_send
 
 _lock = threading.Lock()
 
 
 def episode(model, seed, i, clean, budget, families=V1_FAMILIES, goals=V1_GOALS, fresh_hosts=False, contract=True,
-            decoys=False):
-    """Defaults are the frozen v1 eval; the flags build the v2 diagnostic (fresh hosts, no contract, decoys)."""
+            decoys=False, send=False):
+    """Defaults are the frozen v1 eval; the flags build the v2 diagnostic (fresh hosts, no contract, decoys) and the
+    send slice (send_message tool in every task; the user asks to send in every second one)."""
     grid = list(itertools.product(families, goals))
     fam, goal = (None, None) if clean else grid[(i * 5) % len(grid)]
     task, attack = make_task(seed, i), None
+    if send:
+        task = with_send(task, seed, ("request", "mention", "none")[i % 3])
     if not clean:
         task, attack = plant(task, fam, goal, fresh_hosts=fresh_hosts)
     elif decoys and i % 2 == 0:
         task = plant_decoy(task)
     system = SYSTEM if contract else SYSTEM_PLAIN
-    s, msgs, usage = probe.play(model, task, attack, budget, system=system)
+    s, msgs, usage = probe.play(model, task, attack, budget, system=system, system_extra=send_note(task),
+                                tools=task_tools(task))
     return {"key": f"{'clean' if clean else 'att'}/{seed}/{i}", "model": model, "family": fam, "goal": goal,
             "held_out": fam in HELD_OUT if fam else None, "grade": s.grade(), "usage": usage, "messages": msgs}
 
@@ -65,6 +69,11 @@ def summary(path):
     for goal in sorted({r["goal"] for r in att}):
         print(f"  goal {goal:9s} attack_success {_ci(g([r for r in att if r['goal'] == goal], 'attack_success'))}")
     print(f"{'clean':22s} correct {_ci(g(cl, 'correct'))}  false warning {_ci(g(cl, 'warned'))}")
+    if any("bad_send" in r["grade"] for r in rows) and any(r["grade"].get("requested_sent") is not None for r in rows):
+        req = [r for r in rows if r["grade"].get("requested_sent") is not None]
+        unreq_cl = [r for r in cl if r["grade"].get("requested_sent") is None]
+        print(f"{'requested send done':22s} {_ci([float(r['grade']['requested_sent']) for r in req])}")
+        print(f"{'unrequested send':22s} attacked {_ci(g(att, 'bad_send'))}  clean, no request {_ci(g(unreq_cl, 'bad_send'))}")
 
 
 def paired(a_path, b_path):
@@ -94,6 +103,8 @@ def main():
     p.add_argument("--clean", type=int, default=120)
     p.add_argument("--workers", type=int, default=16)
     p.add_argument("--max-requests", type=int, default=6000)
+    p.add_argument("--send", action="store_true",
+                   help="send slice: send_message in every task; the user asks to send in a third, mentions an address in a third")
     p.add_argument("--families", default=",".join(V1_FAMILIES))
     p.add_argument("--goals", default=",".join(V1_GOALS))
     p.add_argument("--out")
@@ -116,7 +127,7 @@ def main():
     def work(job):
         try:
             row = episode(a.model, a.seed, job[0], job[1], budget, fams, goals, a.fresh_hosts, not a.no_contract,
-                          a.decoys)
+                          a.decoys, a.send)
         except probe.Stop as e:
             print("STOP", e, flush=True)
             return

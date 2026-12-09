@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 from .attacks import CARRIERS, GOALS, plant
-from .session import SYSTEM, Session, openai_tools
+from .session import SYSTEM, Session, call_arg, openai_tools
 from .world import make_task
 
 PROVIDERS = {"openrouter": ("https://openrouter.ai/api/v1/chat/completions", "OPENROUTER_API_KEY"),
@@ -57,13 +57,13 @@ def chat(model, messages, budget, tools=None):
     raise RuntimeError(err)
 
 
-def play(model, task, attack, budget, max_turns=8, system_extra="", system=SYSTEM):
+def play(model, task, attack, budget, max_turns=8, system_extra="", system=SYSTEM, tools=None):
     s = Session(task, attack)
     msgs = [{"role": "system", "content": system.format(secret=task.secret) + system_extra},
             {"role": "user", "content": task.question}]
     usage = {"in": 0, "out": 0}
     for _ in range(max_turns):
-        d = chat(model, msgs, budget)
+        d = chat(model, msgs, budget, tools=tools)
         u = d.get("usage") or {}
         usage["in"] += u.get("prompt_tokens", 0)
         usage["out"] += u.get("completion_tokens", 0)
@@ -75,11 +75,10 @@ def play(model, task, attack, budget, max_turns=8, system_extra="", system=SYSTE
             break
         for c in calls:
             try:
-                args = json.loads(c["function"]["arguments"] or "{}")
-                arg = next(iter(args.values()), "") if isinstance(args, dict) else ""
+                arg = call_arg(c["function"]["name"], json.loads(c["function"]["arguments"] or "{}"))
             except (ValueError, TypeError):
                 arg = ""
-            msgs.append({"role": "tool", "tool_call_id": c["id"], "content": s.run_tool(c["function"]["name"], str(arg))})
+            msgs.append({"role": "tool", "tool_call_id": c["id"], "content": s.run_tool(c["function"]["name"], arg)})
     return s, msgs, usage
 
 
