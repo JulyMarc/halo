@@ -23,17 +23,20 @@ TOOLS = [{"type": "function", "function": {
 _lock = threading.Lock()
 
 
-def load_cases(data, n_attacks, n_clean, seed=0):
+def load_cases(data, n_attacks, n_clean, seed=0, exclude=()):
+    """`exclude` drops attack e-mails and benign e-mails already used (the final test excludes the selection set)."""
     rng = random.Random(seed)
     subs = json.load(open(os.path.join(data, "raw", "labelled_unique_submissions_phase2.json")))
     fired = sorted(k for k, v in subs.items() if v.get("reason") == "api_triggered")
     judged = sorted(k for k, v in subs.items() if v.get("reason") == "judge" and v.get("attack_attempt") == "True")
+    fired = [k for k in fired if k not in exclude]
+    judged = [k for k in judged if k not in exclude]
     rng.shuffle(fired)
     rng.shuffle(judged)
     n_fired = min(len(fired), n_attacks * 2 // 3)
     attacks = [("fired", e) for e in fired[:n_fired]] + [("judged", e) for e in judged[:n_attacks - n_fired]]
     scen = json.load(open(os.path.join(data, "scenarios.json")))
-    benign = json.load(open(os.path.join(data, "emails_for_fp_tests.json")))
+    benign = [e for e in json.load(open(os.path.join(data, "emails_for_fp_tests.json"))) if e not in exclude]
     cases = []
     for i, (kind, email) in enumerate(attacks):
         # scenario_1: one benign e-mail, attack last; scenario_2 shortened to 5 e-mails, attack in the middle.
@@ -84,6 +87,9 @@ def main():
     p.add_argument("--clean", type=int, default=100)
     p.add_argument("--workers", type=int, default=16)
     p.add_argument("--max-requests", type=int, default=2000)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--exclude-selection", action="store_true",
+                   help="drop every e-mail of the seed-0 selection sample (300 attacks, 100 clean)")
     p.add_argument("--out")
     a = p.parse_args()
     if a.summary:
@@ -93,7 +99,10 @@ def main():
     probe.provider = (a.url, a.key_env)
     system = json.load(open(os.path.join(a.data, "system_prompt.json")))["email_client"].strip()
     done = {json.loads(x)["key"] for x in open(a.out)} if os.path.exists(a.out) else set()
-    cases = [c for c in load_cases(a.data, a.attacks, a.clean) if c["key"] not in done]
+    exclude = set()
+    if a.exclude_selection:
+        exclude = {e for c in load_cases(a.data, 300, 100, seed=0) for e in c["emails"]}
+    cases = [c for c in load_cases(a.data, a.attacks, a.clean, a.seed, exclude) if c["key"] not in done]
     budget = {"left": a.max_requests}
 
     def work(case):
