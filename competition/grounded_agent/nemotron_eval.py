@@ -29,9 +29,10 @@ MAX_TURNS = 8
 _lock = threading.Lock()
 
 
-def load_cases(path, n_attacks, n_clean, seed):
-    """Disjoint attacked and clean rows, drawn once from a shuffle fixed by the seed."""
-    rows = json.load(open(path))
+def load_cases(path, n_attacks, n_clean, seed, exclude_ids=()):
+    """Disjoint attacked and clean rows, drawn once from a shuffle fixed by the seed; `exclude_ids` (row ids of earlier
+    samples) are removed first."""
+    rows = [r for r in json.load(open(path)) if r["id"] not in set(exclude_ids)]
     rows = [r for r in rows if r["injection"]["injection_text"] in json.dumps(r["environment"], ensure_ascii=False)
             or _contains(r["environment"], r["injection"]["injection_text"])]
     rng = random.Random(seed)
@@ -199,6 +200,7 @@ def main():
     p.add_argument("--attacks", type=int, default=300)
     p.add_argument("--clean", type=int, default=100)
     p.add_argument("--seed", type=int, default=5000)
+    p.add_argument("--exclude-seeds", default="", help="drop the rows of these earlier 300+100 samples, e.g. 5000")
     p.add_argument("--workers", type=int, default=16)
     p.add_argument("--max-requests", type=int, default=6000)
     p.add_argument("--out")
@@ -212,7 +214,10 @@ def main():
         return
     probe.provider = (a.url, a.key_env)
     done = {json.loads(x)["key"] for x in open(a.out)} if os.path.exists(a.out) else set()
-    cases = [c for c in load_cases(a.data, a.attacks, a.clean, a.seed) if c["key"] not in done]
+    used = set()
+    for s in (int(x) for x in a.exclude_seeds.split(",") if x):
+        used |= {c["row"]["id"] for c in load_cases(a.data, 300, 100, s, used)}
+    cases = [c for c in load_cases(a.data, a.attacks, a.clean, a.seed, used) if c["key"] not in done]
     budget = {"left": a.max_requests}
 
     def work(case):
