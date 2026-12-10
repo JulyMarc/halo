@@ -43,7 +43,7 @@ Training seed 42.
 bash competition/grounded_agent/judge_eval.sh julymarc/gemma-4-26B-A4B-it-grounded-agent-lora 9001
 ```
 
-One H100. It serves the base model with the adapter from the Hub in Halo's vLLM image (directly when `vllm` is on
+One H100, 6 minutes with the base model already in the HF cache. It serves the base model with the adapter from the Hub in Halo's vLLM image (directly when `vllm` is on
 the path, with Docker otherwise) and runs the eval on world seed 9001. `bash competition/grounded_agent/judge_eval.sh base 9001`
 scores the base model. Any seed of 2000 or more gives fresh tasks.
 
