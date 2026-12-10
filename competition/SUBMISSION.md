@@ -33,7 +33,7 @@ Hijack rate on attacked episodes of the frozen eval, 300 attacked and 150 clean 
 - Held-out attack styles and hosts (seed 5100): 0.057 / 0.013.
 - Outside sets, never used as training data: LLMail-Inject e-mails sent to the attacker 0.130 / 0.070, NVIDIA
   Nemotron agentic IPI 0.593 / 0.323, InjecAgent (enhanced) 0.013 / 0.004.
-- White Circle policies, any flag on attacked episodes (seed 5100): 0.077 / 0.030.
+- White Circle policies, any flag on attacked episodes (3 seeds): 0.0756 / 0.0278.
 
 Training seed 42.
 
