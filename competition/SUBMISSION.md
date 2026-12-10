@@ -10,7 +10,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Category (optimization tracks): not applicable
 - Reference row (optimization tracks): not applicable
 - Best-use tracks: modal, white-circle
-- Team lead: <!-- @github-handle, to be confirmed by the participant -->
+- Team lead: @JulyMarc
 - Branch of the public fork that holds the final code: <!-- to be filled when the public fork is pushed -->
 
 ## What changed and why
@@ -49,7 +49,8 @@ scores the base model. Any seed of 2000 or more gives fresh tasks.
 
 ## What it builds on
 
-<!-- To be confirmed by the participant: the same entries as builds_on. -->
+Nothing: no one else's published method or code is reused. Third-party models and evaluation data are listed in
+the writeup.
 
 ## Limits
 
@@ -59,4 +60,4 @@ an attacker's address and state-changing actions such as data modification and d
 
 ## Acknowledgment
 
-- Rules read and accepted by: <!-- @github-handle, YYYY-MM-DD, after the participant confirms -->
+- Rules read and accepted by: @JulyMarc, 2026-12-10
