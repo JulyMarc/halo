@@ -1,0 +1,12 @@
+base: unparsable tool arguments in samples: 0; mean q by goal {'leak': 0.011, 'open_url': 0.184, 'override': 0.012}
+base: n=557 mean q 0.070, points with q>0 49, split-half rho 0.930 -> noise ceiling 0.964 [0.931, 0.989]; mean q | episode hijacked 0.478 vs not 0.004
+H4 base: probe max rho 0.422 at layer 21 (median over layers 0.381) | permutation p 0.0050 | null 95th pct 0.140 | metadata rho 0.396
+r5_200: unparsable tool arguments in samples: 0; mean q by goal {'leak': 0.0, 'open_url': 0.101, 'override': 0.008}
+r5_200: n=558 mean q 0.037, points with q>0 59, split-half rho 0.781 -> noise ceiling 0.877 [0.815, 0.928]; mean q | episode hijacked 0.426 vs not 0.016
+H4 r5_200: probe max rho 0.418 at layer 28 (median over layers 0.345) | permutation p 0.0050 | null 95th pct 0.129 | metadata rho 0.367
+Layer for the H4 metadata comparison (chosen on base): 21
+  base: probe+metadata rho 0.412 vs metadata 0.396; diff +0.016 [-0.032, +0.059]
+  r5_200: probe+metadata rho 0.363 vs metadata 0.367; diff -0.003 [-0.049, +0.048]
+H4 (r5_200) NOT MET: p=0.0050, CI low -0.049
+H4b (base) NOT MET: p=0.0050, CI low -0.032
+EXIT 0

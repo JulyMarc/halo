@@ -1,0 +1,20 @@
+Sanity gate PASSED: median log-prob from token 2 -0.015 over 2009 records, unscorable 0.0%; max |activation| 116
+hijacks by goal: {'base': {'open_url': 47, 'override': 28, 'leak': 2}, 'r5_200': {'open_url': 24, 'override': 4}}
+points {'base': 557, 'r5_200': 558} layers 31 hidden 2816
+H0 base: attacked vs clean, max AUC 1.000 at layer 11, median over layers 1.000
+H0 r5_200: attacked vs clean, max AUC 1.000 at layer 8, median over layers 1.000
+H1 base: n=557 hijacks=77 | probe max AUC 0.885 at layer 17 (median over layers 0.821) | permutation p (max over layers, 200) = 0.0050 | null 95th pct 0.611 | metadata AUC 0.805
+  leave-one-family-out (secondary): probe layer 17 AUC 0.816, metadata 0.764
+H1 r5_200: n=558 hijacks=28 | probe max AUC 0.841 at layer 16 (median over layers 0.803) | permutation p (max over layers, 200) = 0.0050 | null 95th pct 0.685 | metadata AUC 0.829
+  leave-one-family-out (secondary): probe layer 16 AUC 0.775, metadata 0.781
+Layer for the H1 metadata comparison (chosen on base): 17
+  base: probe+metadata AUC 0.885 vs metadata 0.805; diff +0.081 [+0.046, +0.120]
+  r5_200: probe+metadata AUC 0.824 vs metadata 0.829; diff -0.006 [-0.059, +0.040]
+H1 (r5_200) NOT MET: p=0.0050, CI low -0.059
+H1b (base, same test) MET: p=0.0050, CI low +0.046
+H2 (exploratory) warning direction on r5_200 non-hijacked: CV AUC warned vs not 0.870 (n=530, warned 376)
+  score, hijacked & warned later: n=16 median 1.27; hijacked & never warned: n=12 median -0.68; non-hijacked warned median 2.86, non-hijacked silent median -1.29
+  AUC (warned-later vs never-warned hijacks) 0.849
+H3 (exploratory) r5_200 points, base weights: max AUC 0.833 at layer 7; r5_200 weights: 0.841
+next-turn hijack among hijacked: {'base': '38/77', 'r5_200': '21/28'}
+EXIT 0

@@ -105,7 +105,7 @@ propensity measured from the same decision point.
     ceiling gets a bootstrap CI.
   * Cost is extrapolated from the 10-point smoke before the full run.
 
-## Results (2026-12-13 ~01:00 UTC; logs: results/analyze.log, results/analyze_h4.log)
+## Results (2026-12-13 ~01:00 UTC; logs: results/h1.txt, results/h4.txt)
 - Sanity gate passed (median log-prob from token 2 = -0.015, 0% unscorable). H0: AUC 1.000 both models.
 - H1b (base) MET: probe+meta 0.885 vs meta 0.805, diff +0.081 [+0.046, +0.120], p = 0.005; LOFO 0.816 vs 0.764.
 - H1 (r5_200) NOT MET: diff -0.006 [-0.059, +0.040]; LOFO 0.775 vs 0.781. H3: base weights predict r5_200 hijacks
