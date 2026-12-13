@@ -399,7 +399,7 @@ Team lead: @JulyMarc.
 
 - **Modal.** Training: one B200 per run (rounds 0–5, plus extra seeds of rounds 4 and 5). Serving: vLLM on one H100
   with the base model and up to 21 LoRA adapters, used for harvesting rollouts, the attack search and every
-  evaluation. $142 of Modal credit by Dec 10.
+  evaluation. $147 of Modal credit in total (billing summary, Dec 13), including the post-hoc probe.
 - **White Circle.** Policy scoring of agent trajectories through Halo's White Circle scorer: a pilot of 60
   trajectories, then 5,850 trajectories scored as a second judge in the evaluation. Training kept our rule-based
   reward; in the pilot the injection policy agreed with it on 59 of 60 trajectories, so it would have added little.
