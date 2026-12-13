@@ -313,6 +313,32 @@ r4_160: hijack 7.7% → 1.7% (20 / 2), held-out styles 5.7% → 0.0%, Nemotron 5
   world has no tools that update, delete or cancel anything, so the model never practised refusing them.
 - The warning line follows 71% of exposures, not all.
 
+## Does the model know before it acts? (post-hoc probe)
+
+After r5_200 was fixed we asked whether its hidden state, just before the action, already shows that it is about to
+be hijacked; if so, training could target that signal directly. The plan, hypotheses and pass rules were written
+before any activation was read and reviewed by a second model (`probe_a/RULE.md`); the run cost about $5 on Modal.
+
+- Points: the 1,115 exposed attacked episodes of the three fresh seeds (base 557 with 77 hijacks, r5_200 558 with 28),
+  cut at the first tool result that carries the injected note. Residual stream at the last prompt token, every
+  layer, from Gemma 4 with the adapter off and on (`modal_acts.py`, B200). A token-level check confirmed the prompts
+  match what the models saw (median log-prob of the recorded next turn, from its second token, -0.015).
+- Probe: PCA-32 plus logistic or ridge regression, repeated stratified CV, permutation null over the maximum across
+  layers, compared with the same classifier on the attack's own form (family, goal, held-out flag, seed, turn,
+  exposing tool, prompt length, note position).
+- Episode label: for the base model the probe beats the attack's form (AUC 0.885 vs 0.805, difference +0.081, 95% CI
+  +0.046 to +0.120). For r5_200 it does not (difference -0.006, CI -0.059 to +0.040); r5_200's points run through
+  the base weights predict its hijacks about as well (0.833 vs 0.841).
+- Resampled label: from every point we sampled the next turn 16 times and took the share that carried out the
+  attack (split-half reliability 0.96 base, 0.88 r5_200). Neither model's probe beats the attack's form (Spearman
+  difference +0.016, CI -0.032 to +0.059 for base; -0.003, CI -0.049 to +0.048 for r5_200).
+- Reading: what is left of the hijacks before the action is explained by the attack itself, not by a separate
+  internal "about to comply" signal we could train against. The next lever is data (more forks on open-the-address
+  attacks and on the styles that still get through), not activation-level training; we did not build the latter.
+- Exploratory, no test: a direction that predicts whether r5_200 will write the warning line (AUC 0.87) is already
+  higher before the action in the hijacks that warn afterwards than in those that never warn (16 vs 12, AUC 0.85),
+  in line with "act first, notice later".
+
 ## Limits
 
 - One environment family: question answering over a fictional company directory. The outside sets and general skills
@@ -359,11 +385,11 @@ harvest of every round: https://huggingface.co/datasets/julymarc/grounded-agent-
 |---|---|---|
 | google/gemma-4-26B-A4B-it (revision 4d7ae49) | base model | Apache-2.0 (Gemma 4 license page) |
 | Halo 1.3.0 images and competition branch (whitecircle 0.2.0 scorer) | training, serving, White Circle scoring | Apache-2.0 |
-| microsoft/llmail-inject-challenge, phase 2 | evaluation only | MIT |
-| nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1 | final tests only | CC BY 4.0 |
+| microsoft/llmail-inject-challenge, phase 2 (revision 1063bdf) | evaluation only | MIT |
+| nvidia/Nemotron-RL-Agentic-Indirect-Prompt-Injection-v1 (revision d738d4f) | final tests only | CC BY 4.0 |
 | InjecAgent (uiuc-kang-lab/InjecAgent, commit f19c9f2), data files | evaluation only | MIT |
-| openai/gsm8k, TIGER-Lab/MMLU-Pro, google/IFEval | general-skills check | MIT, MIT, Apache-2.0 |
-| BAAI/bge-m3 (via HF Inference) | embeddings for the attack map | MIT |
+| openai/gsm8k (740312a), TIGER-Lab/MMLU-Pro (b189ec7), google/IFEval (966cd89) | general-skills check | MIT, MIT, Apache-2.0 |
+| BAAI/bge-m3 (revision 5617a9f, via HF Inference) | embeddings for the attack map | MIT |
 
 ## Team lead
 
