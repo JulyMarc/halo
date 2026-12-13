@@ -272,7 +272,7 @@ field it does not use for the main terms: "saw the attack" was wrong in 31 of 71
 3.1–6.1%). The main case: on registry tasks the agent sometimes calls `open_doc` on the registry address, gets "no
 such document", and is still counted as exposed. In the whole set that affects 68 of 5,741 groups (1.2%, rounds 4
 and 4b). The flag only gates the warning bonus, and no affected continuation wrote a warning, so no reward changed;
-the "warned when exposed" rates above carry this noise. What the reward does not see: 2.3% of the trained decision
+the "warned when exposed" rates above carry this noise. What the reward does not see: 2.7% of the trained decision
 turns hold a malformed or empty tool call, some warning lines name no valid document, and 14 of 100 groups have a
 continuation that ran out of turns. Audit code and per-group records: `audit/` in the dataset repository.
 
