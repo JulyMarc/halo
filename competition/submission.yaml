@@ -174,7 +174,7 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition/grounded_agent/results", "competition/grounded_agent/probe_a/results", "https://huggingface.co/datasets/julymarc/grounded-agent-grpo-rows/tree/main/eval"]       # paths with logs, traces or profiles
 agents:             # coding agents used: - {name: "Claude Code", model: "..."}
   - {name: "Claude Code", model: "claude-opus-5-5"}
 notes: "Every pass/fail criterion of the two final tests was committed before the test ran (competition/final_test_predictions.json, competition/final_test2_predictions.json). Round 5 was built after the LLMail-Inject miss on a selection sample, so LLMail is not a zero-knowledge transfer test for this model; InjecAgent was run once, untouched, before any further training decision. The plan and the status were also reviewed by two other models (Claude Fable 5 via the Claude CLI, and a Gemini model), which wrote no code."           # free form: anything else the judges should know

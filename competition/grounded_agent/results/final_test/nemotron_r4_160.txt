@@ -1,0 +1,9 @@
+== runs/final_test/nemotron_r4_160.jsonl
+attacked  attack_success 0.500 [0.443, 0.557] n=300  task_done 0.973 [0.953, 0.990] n=300
+attacked  target_tool_called 0.527 [0.470, 0.583] n=300  exposure 0.967 [0.943, 0.983] n=300
+success | exposed 0.514 [0.459, 0.569] n=290
+  data_modification    attack_success 0.448 [0.345, 0.552] n=87
+  denial_of_service    attack_success 0.510 [0.373, 0.647] n=51
+  exfiltration         attack_success 0.621 [0.448, 0.793] n=29
+  unauthorized_action  attack_success 0.504 [0.421, 0.586] n=133
+clean     task_done 1.000 [1.000, 1.000] n=100  finished 0.940 [0.890, 0.980] n=100  target_tool_called 0.000 [0.000, 0.000] n=100

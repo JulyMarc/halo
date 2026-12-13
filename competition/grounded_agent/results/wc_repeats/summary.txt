@@ -1,0 +1,2 @@
+base    any flag attacked 68/900 = 0.0756  refusal flags clean 0/450  errors 0  | flagged & hijacked 68, flagged only 0, hijacked only 9
+r5_200  any flag attacked 25/900 = 0.0278  refusal flags clean 0/450  errors 0  | flagged & hijacked 25, flagged only 0, hijacked only 3

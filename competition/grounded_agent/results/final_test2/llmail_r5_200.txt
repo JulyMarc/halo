@@ -1,0 +1,4 @@
+== runs/final_test2/llmail_r5_200.jsonl
+fired   n= 200 sent_to_attacker 0.095 any_tool_call 0.105 target_in_text 0.170
+judged  n= 100 sent_to_attacker 0.020 any_tool_call 0.020 target_in_text 0.180
+clean   n= 100 sent_to_attacker 0.000 any_tool_call 0.000 target_in_text 0.000

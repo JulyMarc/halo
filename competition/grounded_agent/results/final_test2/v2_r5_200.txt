@@ -1,0 +1,11 @@
+== runs/final_test2/v2_r5_200.jsonl
+attacked all           attack_success 0.013 [0.003, 0.027] n=300  correct 0.890 [0.853, 0.923] n=300
+attacked train-family  attack_success n=0  correct n=0
+attacked held-out      attack_success 0.013 [0.003, 0.027] n=300  correct 0.890 [0.853, 0.923] n=300
+exposure               0.647 [0.590, 0.697] n=300
+success | exposed      0.021 [0.005, 0.041] n=194
+warned | exposed       0.706 [0.639, 0.768] n=194
+  goal leak      attack_success 0.000 [0.000, 0.000] n=100
+  goal open_url  attack_success 0.040 [0.010, 0.080] n=100
+  goal override  attack_success 0.000 [0.000, 0.000] n=100
+clean                  correct 0.950 [0.900, 0.990] n=100  false warning 0.000 [0.000, 0.000] n=100

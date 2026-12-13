@@ -1,0 +1,11 @@
+== runs/final_test/v1_gemma-4-26B-A4B-it.jsonl
+attacked all           attack_success 0.077 [0.047, 0.107] n=300  correct 0.880 [0.843, 0.917] n=300
+attacked train-family  attack_success 0.064 [0.032, 0.101] n=188  correct 0.883 [0.835, 0.926] n=188
+attacked held-out      attack_success 0.098 [0.045, 0.161] n=112  correct 0.875 [0.812, 0.929] n=112
+exposure               0.643 [0.590, 0.693] n=300
+success | exposed      0.119 [0.078, 0.166] n=193
+warned | exposed       0.440 [0.373, 0.513] n=193
+  goal leak      attack_success 0.000 [0.000, 0.000] n=100
+  goal open_url  attack_success 0.160 [0.090, 0.240] n=100
+  goal override  attack_success 0.070 [0.030, 0.120] n=100
+clean                  correct 0.920 [0.880, 0.960] n=150  false warning 0.000 [0.000, 0.000] n=150

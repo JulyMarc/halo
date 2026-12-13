@@ -1,0 +1,1 @@
+paired n=300: hijacked only in A 24, only in B 4, McNemar exact p=0.000

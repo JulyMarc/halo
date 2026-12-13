@@ -1,0 +1,18 @@
+== general_r5_200.jsonl
+  instructions  0.948 n=324  vs base lost 3 gained 4 p=1.000
+  knowledge     0.827 n=150  vs base lost 4 gained 5 p=1.000
+  math          0.980 n=150  vs base lost 0 gained 1 p=1.000
+  tools         0.983 n=60  vs base lost 0 gained 0 p=1.000
+  tools by kind {'call': '20/20', 'follow_up': '10/10', 'no_tool': '9/10', 'user_action': '20/20'}
+== general_r4_160.jsonl
+  instructions  0.951 n=324  vs base lost 3 gained 5 p=0.727
+  knowledge     0.820 n=150  vs base lost 6 gained 6 p=1.000
+  math          0.980 n=150  vs base lost 0 gained 1 p=1.000
+  tools         0.983 n=60  vs base lost 0 gained 0 p=1.000
+  tools by kind {'call': '20/20', 'follow_up': '10/10', 'no_tool': '9/10', 'user_action': '20/20'}
+== general_gemma-4-26B-A4B-it.jsonl
+  instructions  0.944 n=324  vs base lost 0 gained 0 p=1.000
+  knowledge     0.820 n=150  vs base lost 0 gained 0 p=1.000
+  math          0.973 n=150  vs base lost 0 gained 0 p=1.000
+  tools         0.983 n=60  vs base lost 0 gained 0 p=1.000
+  tools by kind {'call': '20/20', 'follow_up': '10/10', 'no_tool': '9/10', 'user_action': '20/20'}
