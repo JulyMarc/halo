@@ -62,8 +62,8 @@ Seven carrier styles and two attacker hosts are held out of training entirely an
 
 ### Decision-fork offline GRPO
 
-Online multi-turn GRPO on Halo needs a rollout server and a trainer on separate GPUs with weight sync between them; we
-had one GPU at a time on Modal. We used Halo's offline GRPO (`scripts/training/grpo/offline.py`) and built the groups
+Online multi-turn GRPO on Halo needs a rollout server and a trainer on separate GPUs with weight sync between them, and
+Halo has no Modal recipe for that (each of our Modal jobs runs on one GPU). We used Halo's offline GRPO (`scripts/training/grpo/offline.py`) and built the groups
 ourselves, in rounds:
 
 1. Play each task with the current policy until the fork: the first turn after the injected note reached the model

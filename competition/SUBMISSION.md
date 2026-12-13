@@ -11,7 +11,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Reference row (optimization tracks): not applicable
 - Best-use tracks: modal, white-circle
 - Team lead: @JulyMarc
-- Branch of the public fork that holds the final code: <!-- to be filled when the public fork is pushed -->
+- Branch of the public fork that holds the final code: `work`
 
 ## What changed and why
 
